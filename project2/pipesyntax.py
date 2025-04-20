@@ -120,7 +120,9 @@ class PipeSyntax:
     def gen_projection(self, node: dict) -> str:
         """Generate projection as SELECT statement from QEP node."""
         # resolve subplan references in projected columns
-        columns = [self.resolve_subplan(c) for c in node["Output"]]
+        columns = [self.resolve_subplan(col) for col in node.get("Output", [])]
+        if node.get("Strategy") == "Hashed" or node.get("Node Type") == "Unique":
+            return f"SELECT DISTINCT {', '.join(columns)}"
         return f"SELECT {', '.join(columns)}"
 
     def gen_filters(self, node: dict) -> list[str]:
@@ -308,6 +310,11 @@ class PipeSyntax:
             # include initplans in the top level qep node sql
             return self.gen_initplans() + self.generate(node)
 
+        node_type = node.get("Node Type", "")
+        if node_type == "Result":
+            return self.gen_result(node)
+        if node_type in ["Append", "SetOp"]:
+            return self.gen_setop(node)
         if "Relation Name" in node:
             return self.gen_scan(node)
         if node["Node Type"] in ["HashAggregate", "Aggregate", "Group"]:
@@ -334,6 +341,51 @@ class PipeSyntax:
             return []
 
         return [self.generate(plan) for plan in node["Plans"]]
+
+    def gen_setop(self, node: dict) -> str:
+        """Generate SQL statements for set operations like UNION, UNION ALL, INTERSECT."""
+        if "Plans" not in node or len(node["Plans"]) < 2:
+            raise ValueError("At least 2 child plans required for set operation")
+        # generate SQL for each child subplan
+        child_sql = [self.generate(plan) for plan in node["Plans"]]
+
+        # determine type of the set operation
+        node_type = node["Node Type"]
+        # default
+        operator = "UNION"
+        if node_type == "Append":
+            operator = "UNION ALL"
+        elif node_type == "SetOp":
+            command = node.get("Command", "UNION").upper()
+            strategy = node.get("Strategy", "Sorted").upper()
+            all_flag = node.get("All", False)
+
+            if command == "INTERSECT":
+                operator = "INTERSECT ALL" if all_flag else "INTERSECT"
+            elif command == "EXCEPT":
+                operator = "EXCEPT ALL" if all_flag else "EXCEPT"
+            else:
+                operator = "UNION ALL" if all_flag else "UNION"
+
+            # Optionally note strategy in comment
+            if strategy == "HASHED":
+                operator += "  -- hashed"
+        else:
+            log.warning(
+                f"Unrecognized set operation node type: {node_type}, using default UNION"
+            )
+
+        combined = f"\n{operator}\n".join(child_sql)
+        return f"{combined}\n-- cost: {node['Total Cost']}\n"
+
+    def gen_result(self, node: dict) -> str:
+        """Generate SQL for constant expressions, select"""
+        if "Output" in node:
+            columns = [self.resolve_subplan(c) for c in node["Output"]]
+            return gen_chunk(
+                [f"SELECT {', '.join(columns)}"], node.get("Total Cost", 0)
+            )
+        return gen_chunk(["SELECT NULL"], node.get("Total Cost", 0))
 
 
 def generate(plan: dict) -> str:
