@@ -1,5 +1,16 @@
 # SC3020 Project 2
 
+Project 2 converts standard SQL queries into an equivalent pipe-syntax format by leveraging the Query Execution Plan (QEP). The transformation enhances query readability by reordering operations to match the logical flow indicated by the QEP, producing a top-down representation similar to Google's [ZettaSQL](https://github.com/google/zetasql/)
+
+## Features
+
+- **SQL-to-Pipe Syntax Translation**: Converts SQL queries to a sequential, pipe-based format.
+- **Query Execution Plan Extraction**: Extracts and parses the QEP for SQL queries.
+- **Cost Annotation**: Annotates each pipe step with its estimated execution cost.
+- **Schema-Agnostic Design**: Supports SQL queries across any database schema.
+- **Graphical User Interface (GUI)**: Provides a user-friendly interface to input queries and view results.
+- **PostgreSQL Integration**: Utilizes PostgreSQL for query execution and QEP retrieval.
+
 ## Project Structure
 
 This project consists of four main Python files:
@@ -22,6 +33,7 @@ Start PostgreSQL database configured with TPC-H data using Docker Compose for de
    ```bash
    docker-compose up
    ```
+
    > **Note:** On first startup, the database container will take additional time to download and load the TPC-H dataset.
    > Look for `database system is ready to accept connections` line in the database's log to signal that load of TPC-H is complete.
 
