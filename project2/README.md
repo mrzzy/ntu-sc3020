@@ -1,15 +1,48 @@
 # SC3020 Project 2
 
-Project 2 converts standard SQL queries into an equivalent pipe-syntax format by leveraging the Query Execution Plan (QEP). The transformation enhances query readability by reordering operations to match the logical flow indicated by the QEP, producing a top-down representation similar to Google's [ZettaSQL](https://github.com/google/zetasql/)
+Project 2 converts standard SQL queries into an equivalent Pipe-Syntax format by leveraging the PostgreSQL Query Execution Plan (QEP):
 
-## Features
+```sql
+SELECT
+    l_returnflag,
+    l_linestatus,
+    SUM(l_quantity) AS sum_qty,
+    SUM(l_extendedprice) AS sum_base_price,
+    SUM(l_extendedprice * (1 - l_discount)) AS sum_disc_price,
+    SUM(l_extendedprice * (1 - l_discount) * (1 + l_tax)) AS sum_charge,
+    AVG(l_quantity) AS avg_qty,
+    AVG(l_extendedprice) AS avg_price,
+    AVG(l_discount) AS avg_disc,
+    COUNT(*) AS count_order
+FROM
+    lineitem
+WHERE
+    l_shipdate <= DATE '1998-12-01' - INTERVAL '108' DAY
+GROUP BY
+    l_returnflag,
+    l_linestatus
+ORDER BY
+    l_returnflag,
+    l_linestatus
+LIMIT 1;
+```
 
-- **SQL-to-Pipe Syntax Translation**: Converts SQL queries to a sequential, pipe-based format.
-- **Query Execution Plan Extraction**: Extracts and parses the QEP for SQL queries.
-- **Cost Annotation**: Annotates each pipe step with its estimated execution cost.
-- **Schema-Agnostic Design**: Supports SQL queries across any database schema.
-- **Graphical User Interface (GUI)**: Provides a user-friendly interface to input queries and view results.
-- **PostgreSQL Integration**: Utilizes PostgreSQL for query execution and QEP retrieval.
+Pipe-Syntax SQL generated is similar to Google's [ZettaSQL](https://github.com/google/zetasql/):
+
+```sql
+FROM `lineitem` AS `lineitem`
+|> WHERE (lineitem.l_shipdate <= CAST('1998-08-15 00:00:00' AS DATETIME))
+|> SELECT l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment
+-- cost: 196573.76
+|> AGGREGATE SUM(l_quantity), SUM(l_extendedprice), SUM((l_extendedprice * (CAST('1' AS NUMERIC) - l_discount))), SUM(((l_extendedprice * (CAST('1' AS NUMERIC) - l_discount)) * (CAST('1' AS NUMERIC) + l_tax))), AVG(l_quantity), AVG(l_extendedprice), AVG(l_discount), COUNT(*) GROUP BY lineitem.l_returnflag, lineitem.l_linestatus
+-- cost: 402237.18
+|> SELECT l_returnflag, l_linestatus, (SUM(l_quantity)), (SUM(l_extendedprice)), (SUM((l_extendedprice * (CAST('1' AS NUMERIC) - l_discount)))), (SUM(((l_extendedprice * (CAST('1' AS NUMERIC) - l_discount)) * (CAST('1' AS NUMERIC) + l_tax)))), (AVG(l_quantity)), (AVG(l_extendedprice)), (AVG(l_discount)), (COUNT(*))
+|> ORDER BY lineitem.l_returnflag, lineitem.l_linestatus
+-- cost: 402237.23
+|> LIMIT 1
+|> SELECT l_returnflag, l_linestatus, (SUM(l_quantity)), (SUM(l_extendedprice)), (SUM((l_extendedprice * (CAST('1' AS NUMERIC) - l_discount)))), (SUM(((l_extendedprice * (CAST('1' AS NUMERIC) - l_discount)) * (CAST('1' AS NUMERIC) + l_tax)))), (AVG(l_quantity)), (AVG(l_extendedprice)), (AVG(l_discount)), (COUNT(*))
+-- cost: 402237.22
+```
 
 ## Project Structure
 
